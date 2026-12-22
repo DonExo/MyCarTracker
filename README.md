@@ -75,14 +75,20 @@ Unknown currencies and absent/negotiable prices produce visible parsing issues.
    VINs prevent a merge; grouping never deletes an advert or its observations.
 3. When both VINs are present, matching VINs are an obvious match and conflicting
    VINs rule out a match. If either VIN is missing, mileage within 3,000 km, year,
-   colour and current price are checked together; at least three of these four
-   matches create a review candidate. Mileage carries twice the score weight of
-   each other check. Seller phone, fuel, engine power, photos and description do
-   not affect this decision. Similar cars are not automatically merged solely on
-   their specifications.
+   colour and fuel must **all** agree before a pair becomes a review candidate, so
+   a diesel is never suggested against a petrol or plug-in hybrid advert. A
+   matching price is reported as extra evidence but is not required. Mileage
+   carries the largest score weight, and `Same fuel` appears in the reasons list.
+   Seller phone, engine power, photos and description do not affect this decision.
+   Similar cars are not automatically merged solely on their specifications.
 4. Reviewers can merge groups or reject a pair. A rejected pair stays rejected.
    **Separate advert** moves one listing and all its history into a new group
    and locks its identity against automatic regrouping.
+
+Mobile.bg VINs are read from the labeled technical-data table when present and
+fall back to a VIN anywhere on the detail page. `manage.py backfill_vins` can
+refetch previously saved adverts without VINs; use `--dry-run` to preview. A
+backfill observation is audit-only and is not shown as a price movement.
 
 Photos are shown for human comparison, but image contents and common dealer
 descriptions do not affect matching. Missing VINs can leave duplicates

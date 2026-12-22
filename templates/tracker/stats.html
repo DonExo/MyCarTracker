@@ -1,0 +1,6 @@
+<div class="stats-grid my-4" id="stats"{% if oob %} hx-swap-oob="true"{% endif %}>
+<div class="stat"><span>Active cars</span><strong>{{ stats.cars }}</strong></div>
+<div class="stat"><span>Active adverts</span><strong>{{ stats.adverts }}</strong></div>
+<div class="stat"><span>Cars with multiple adverts</span><strong>{{ stats.duplicates }}</strong></div>
+<a class="stat review-stat" href="{% url 'duplicates' %}"><span>Possible duplicates to review</span><strong>{{ stats.review }} <span class="fs-5">↗</span></strong></a>
+</div>

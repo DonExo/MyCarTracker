@@ -31,6 +31,8 @@ class ScrapeRun(models.Model):
     seen = models.PositiveIntegerField(default=0)
     created = models.PositiveIntegerField(default=0)
     changed = models.PositiveIntegerField(default=0)
+    dropped = models.PositiveIntegerField(default=0)
+    increased = models.PositiveIntegerField(default=0)
     errors = models.JSONField(default=list)
 
     class Meta:
@@ -44,6 +46,8 @@ class Vehicle(models.Model):
     make = models.CharField(max_length=30, default="Audi")
     model = models.CharField(max_length=30, default="Q8")
     is_favourite = models.BooleanField(default=False)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    sold_or_removed_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.make} {self.model} · #{self.pk}"
@@ -105,7 +109,9 @@ class SourceListing(models.Model):
 
 class PriceObservation(models.Model):
     listing = models.ForeignKey(Listing, on_delete=models.PROTECT, related_name="observations")
-    run = models.ForeignKey(ScrapeRun, on_delete=models.PROTECT, related_name="observations")
+    run = models.ForeignKey(
+        ScrapeRun, null=True, blank=True, on_delete=models.PROTECT, related_name="observations"
+    )
     observed_at = models.DateTimeField(default=timezone.now)
     price_eur = models.DecimalField(max_digits=12, decimal_places=2)
     original_price = models.DecimalField(max_digits=12, decimal_places=2)
@@ -130,6 +136,10 @@ class DuplicateCandidate(models.Model):
         default="pending",
     )
     created_at = models.DateTimeField(default=timezone.now)
+
+    @property
+    def same_vin(self):
+        return bool(self.a.vin and self.a.vin == self.b.vin)
 
     class Meta:
         constraints = [

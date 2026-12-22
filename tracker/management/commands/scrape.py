@@ -26,7 +26,8 @@ class Command(BaseCommand):
             for source in sources:
                 run = scrape_source(source, max_pages=options["max_pages"])
                 self.stdout.write(
-                    f"Run {run.pk}: {run.status}; {run.seen} adverts, {run.created} new, {run.changed} price changes"
+                    f"Run {run.pk}: {run.status}; {run.seen} adverts, {run.created} new, "
+                    f"{run.changed} price movements ({run.dropped} down, {run.increased} up)"
                 )
                 for error in run.errors:
                     self.stderr.write(error)

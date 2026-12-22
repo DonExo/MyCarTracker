@@ -54,6 +54,21 @@ def parse_colour(soup):
     return ""
 
 
+def parse_vin(soup):
+    """Prefer Mobile.bg's labeled technical-data VIN over seller text."""
+    technical_data = soup.select_one(".techData")
+    if technical_data:
+        for item in technical_data.select(".item"):
+            values = [text(node) for node in item.select("div")]
+            if values and values[0].casefold().startswith("vin"):
+                value = values[1] if len(values) > 1 else ""
+                if not VIN_RE.fullmatch(value):
+                    raise ScrapeError("VIN appears in technical data but cannot be parsed")
+                return value.upper()
+        return ""
+    return next((match.group().upper() for match in VIN_RE.finditer(text(soup))), "")
+
+
 class MobileBgScraper(BaseScraper):
     allowed_hosts = {"www.mobile.bg", "mobile.bg"}
     vendor = "mobile.bg"
@@ -147,9 +162,9 @@ class MobileBgScraper(BaseScraper):
         if not identity or identity.group(1) != listing.external_id:
             raise ScrapeError("Detail page ID does not match the advert")
         description = text(soup.select_one(".moreInfo .text"))
-        vin = VIN_RE.search(description)
+        vin = parse_vin(soup)
         if vin:
-            listing.vin = vin.group().upper()
+            listing.vin = vin
         if description:
             listing.description = description
         colour = parse_colour(soup)

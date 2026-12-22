@@ -252,7 +252,10 @@ class TrackerTests(TrackerFixture):
         scraper = Mock()
         scraper.parse_search.return_value = page
         scraper.enrich.side_effect = lambda data, html: data
-        with patch.dict("tracker.services.REGISTRY", {"mobile_bg": Mock(return_value=scraper)}):
+        with patch.dict(
+            "tracker.services.REGISTRY",
+            {"mobile_bg": Mock(return_value=scraper, vendor="mobile.bg")},
+        ):
             return scrape_source(self.source)
 
     def test_only_two_complete_misses_mark_missing(self):
@@ -282,7 +285,10 @@ class TrackerTests(TrackerFixture):
         scraper = Mock()
         scraper.parse_search.return_value = SearchPage([advert("2")], URL + "/p-2")
         scraper.enrich.side_effect = lambda data, html: data
-        with patch.dict("tracker.services.REGISTRY", {"mobile_bg": Mock(return_value=scraper)}):
+        with patch.dict(
+            "tracker.services.REGISTRY",
+            {"mobile_bg": Mock(return_value=scraper, vendor="mobile.bg")},
+        ):
             run = scrape_source(self.source, max_pages=1)
         self.assertEqual((run.status, run.seen), ("partial", 1))
 
@@ -293,7 +299,10 @@ class TrackerTests(TrackerFixture):
             SearchPage([advert(), advert("2")], None),
         ]
         scraper.enrich.side_effect = lambda data, html: data
-        with patch.dict("tracker.services.REGISTRY", {"mobile_bg": Mock(return_value=scraper)}):
+        with patch.dict(
+            "tracker.services.REGISTRY",
+            {"mobile_bg": Mock(return_value=scraper, vendor="mobile.bg")},
+        ):
             run = scrape_source(self.source)
         self.assertEqual((run.status, run.pages, run.seen), ("success", 2, 2))
         self.assertEqual(PriceObservation.objects.count(), 2)

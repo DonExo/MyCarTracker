@@ -15,7 +15,7 @@
 </nav><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Sign out</button></form>{% endif %}
 </div></header>
 <main class="container-fluid shell py-4">
-{% for message in messages %}<div role="status" class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-info{% endif %}">{{ message }}</div>{% endfor %}
+{% include 'tracker/messages.html' %}
 {% block content %}{% endblock %}</main>
 <footer class="container-fluid shell py-4 small text-secondary">MyCarTracker · Asking prices in EUR · Advert claims are not independently verified.</footer>
 </body></html>

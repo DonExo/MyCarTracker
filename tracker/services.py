@@ -73,6 +73,11 @@ def ingest(run, data, *, enriched=True):
             listing.refresh_from_db()
     if not created and listing.current_price != data.price_eur:
         changed = True
+        # Only this comparison knows which way the price moved, so tally it on the run.
+        if data.price_eur < listing.current_price:
+            run.dropped += 1
+        else:
+            run.increased += 1
         listing.previous_price = listing.current_price
         listing.price_changed_at = now
     values = asdict(data)
@@ -103,6 +108,9 @@ def ingest(run, data, *, enriched=True):
         listing.phone = data.phone or listing.phone
     listing.current_price = data.price_eur
     listing.last_seen = now
+    if listing.vehicle.sold_or_removed_at:
+        listing.vehicle.sold_or_removed_at = None
+        listing.vehicle.save(update_fields=["sold_or_removed_at"])
     listing.save()
     SourceListing.objects.update_or_create(
         source=run.source,
@@ -142,6 +150,7 @@ def scrape_source(source, *, max_pages=None):
     expected = None
     limit = max_pages or settings.SCRAPE_MAX_PAGES
     complete = False
+    logger.info("Scrape run %s started for source %s (%s)", run.pk, source.pk, source.adapter)
     try:
         scraper = cls()
         while next_url:
@@ -150,6 +159,7 @@ def scrape_source(source, *, max_pages=None):
             if run.pages >= limit:
                 raise ScrapeError("Page limit reached; result is incomplete")
             visited.add(next_url)
+            logger.info("Run %s: fetching search page %s", run.pk, next_url)
             page = scraper.parse_search(scraper.fetch(next_url), next_url)
             if expected is None:
                 expected = page.advertised_total
@@ -172,7 +182,20 @@ def scrape_source(source, *, max_pages=None):
                 run.seen += 1
                 run.created += int(created)
                 run.changed += int(changed)
-            run.save(update_fields=["pages", "seen", "created", "changed"])
+            run.save(
+                update_fields=["pages", "seen", "created", "changed", "dropped", "increased"]
+            )
+            logger.info(
+                "Run %s: page %s done, %s/%s adverts read, %s new, %s price changes (%s down, %s up)",
+                run.pk,
+                run.pages,
+                run.seen,
+                expected if expected is not None else "?",
+                run.created,
+                run.changed,
+                run.dropped,
+                run.increased,
+            )
             next_url = page.next_url
         if expected is not None and run.seen < expected:
             errors.append(
@@ -181,7 +204,7 @@ def scrape_source(source, *, max_pages=None):
         complete = not errors
         run.status = ScrapeRun.Status.SUCCESS if complete else ScrapeRun.Status.PARTIAL
     except Exception as exc:
-        logger.exception("Scrape failed for source %s", source.pk)
+        logger.exception("Scrape run %s failed for source %s", run.pk, source.pk)
         errors.append(str(exc)[:500])
         run.status = ScrapeRun.Status.PARTIAL if run.seen else ScrapeRun.Status.FAILED
     finally:
@@ -190,11 +213,28 @@ def scrape_source(source, *, max_pages=None):
         run.errors = errors[:100]
         run.finished_at = timezone.now()
         run.save()
+        logger.info(
+            "Scrape run %s finished as %s: %s pages, %s adverts, %s new, %s price changes (%s down, %s up), %s errors",
+            run.pk,
+            run.status,
+            run.pages,
+            run.seen,
+            run.created,
+            run.changed,
+            run.dropped,
+            run.increased,
+            len(run.errors),
+        )
     if complete:
         with transaction.atomic():
             missing = SourceListing.objects.filter(source=source).exclude(last_seen_run=run)
             missing.update(missing_runs=F("missing_runs") + 1)
             missing.filter(missing_runs__gte=2).update(active=False)
+            Vehicle.objects.filter(
+                archived_at=None,
+                sold_or_removed_at=None,
+                listings__memberships__in=missing.filter(missing_runs__gte=2),
+            ).update(sold_or_removed_at=run.finished_at)
             Source.objects.filter(pk=source.pk).update(last_success_at=run.finished_at)
     return run
 
@@ -216,13 +256,20 @@ def due(source, now=None):
 def run_pending():
     with scrape_lock() as acquired:
         if not acquired:
+            logger.info("Scrape lock held by another worker; skipping this cycle")
             return
         # Owning the global lock proves no other healthy scraper is still running.
-        ScrapeRun.objects.filter(status=ScrapeRun.Status.RUNNING).update(
+        stale = ScrapeRun.objects.filter(status=ScrapeRun.Status.RUNNING).update(
             status=ScrapeRun.Status.FAILED,
             finished_at=timezone.now(),
             errors=["Worker stopped before this run finished. No removal checks were applied."],
         )
+        if stale:
+            logger.warning("Marked %s stale running scrape run(s) as failed", stale)
+        scheduled = []
         for source in Source.objects.filter(enabled=True).order_by("pk"):
             if due(source):
+                scheduled.append(source.pk)
                 scrape_source(source)
+        if scheduled:
+            logger.info("Scheduler cycle scraped source(s): %s", ", ".join(map(str, scheduled)))
